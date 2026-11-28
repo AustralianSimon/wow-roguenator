@@ -1,6 +1,9 @@
 # Roguenator — Rough Design
 
-Status: **draft, revision 3**. Nothing here is built yet.
+Status: **revision 3, MVP build started** (task #9). The first build of
+§2.1–§2.4 and the settings menu is in `Roguenator/`. Where it differs
+from this document, the difference is noted in place ("Build note").
+The §7 checks still have to be done in game.
 
 Revision 3 (2026-11-28) follows the architecture review: WoW Forever runs
 a **modern Classic-style client** (build 71139, interface `16001`,
@@ -122,6 +125,9 @@ What you asked for: **how long until I have enough energy to Sap.**
   seconds = timeToNextTick + (ticks - 1) * 2.0
   ```
 
+- Until the first tick has been seen (right after login, or while energy
+  stays full), the tick phase is unknown. The countdown then shows a
+  worst-case estimate with a `~` prefix (build note).
 - Sap cost defaults to **65** and can be changed in settings (in case of
   talents, gear or server changes). The actual cost is read from the
   spell power cost API (see Abilities below), so a user override is only
@@ -185,7 +191,8 @@ new feature gets its own toggle in settings.
   separately when unlocked (a grid snap helps line them up).
 - `/roguenator` (alias `/rgn`): `config` opens the settings menu.
   `lock`, `unlock` and `reset` are shortcuts.
-- Settings saved per character in `RoguenatorDB` (SavedVariables).
+- Settings saved per character in `RoguenatorDB`
+  (`## SavedVariablesPerCharacter`).
 - Fade out of combat when you have no target (optional).
 - Only loads on Rogues. On other classes it unregisters its events and
   stays dormant.
@@ -226,6 +233,17 @@ Widgets we need: checkbox, slider, colour swatch, number input, dropdown,
 and a scrollable checklist. All but the colour swatch come from stock
 templates (re-skinned); the swatch opens the stock `ColorPickerFrame`. No
 library needed.
+
+**Build note:** checkbox (`UICheckButtonTemplate`) and number/text inputs
+(`InputBoxTemplate`) use stock templates as planned. The slider is a bare
+stock `Slider` widget with a flat track and thumb, and the dropdown is a
+small flat popup of our own. Slider and dropdown template names differ
+between modern Classic builds (`OptionsSliderTemplate` vs.
+`MinimalSliderWithSteppersTemplate`, `UIDropDownMenu` vs. the new menu
+API), and `1.60.1` is non-standard, so we don't depend on either. The
+checklist uses `UIPanelScrollFrameTemplate` instead of `ScrollBox`, which
+is simpler for a fixed list of about 20 rows. Colour choices are saved in
+`RoguenatorDB.colors`.
 
 ### 4.2 Visual style: Ellesmere's UI
 
@@ -274,6 +292,10 @@ Roguenator/
 tests/
   tick_tracker_spec.lua # busted specs against mocked time/energy samples
   countdown_spec.lua
+  abilities_spec.lua    # (build) cost lookup order
+  addon_smoke_spec.lua  # (build) loads the whole addon against wow_mock.lua
+  wow_mock.lua          # (build) permissive mock of the client API
+  run.lua               # (build) minimal runner for machines without busted
 ```
 
 - Plain Lua and FrameXML APIs. No library dependencies at first. We may
