@@ -15,9 +15,96 @@ It shows:
 
 ## Install
 
-Copy (or symlink) the `Roguenator/` folder into
-`World of Warcraft/_classic_/Interface/AddOns/` (or wherever your
-WoW Forever client keeps its addons), then restart the game.
+### Requirements
+
+- A **WoW Forever** client (interface `16001`). The vanilla 1.12 client
+  and Retail are not supported.
+- A Rogue character. On other classes the addon loads but does nothing.
+
+### 1. Find your AddOns folder
+
+Addons live in the `Interface/AddOns/` folder inside your WoW Forever
+game folder, next to the game executable. For a Classic-style client
+that's usually:
+
+```
+<WoW Forever folder>/_classic_/Interface/AddOns/
+```
+
+If your client doesn't have a `_classic_` subfolder, use
+`<WoW Forever folder>/Interface/AddOns/`. If `Interface/` or `AddOns/`
+doesn't exist yet, create it (start the game once first if you can).
+
+### 2a. Install from a ZIP download
+
+1. On the [GitHub page](https://github.com/AustralianSimon/wow-roguenator),
+   click **Code → Download ZIP** (or download a release, if there is one).
+2. Extract the ZIP. You get a folder called `wow-roguenator-main/`.
+3. Copy the **`Roguenator/`** folder from inside it (the one that holds
+   `Roguenator.toc`) into your `AddOns/` folder.
+
+The result must look like this:
+
+```
+Interface/AddOns/Roguenator/Roguenator.toc
+Interface/AddOns/Roguenator/Core.lua
+...
+```
+
+Don't copy the whole `wow-roguenator-main/` folder: the game only finds
+the addon if `Roguenator.toc` sits directly in `AddOns/Roguenator/`.
+
+### 2b. Install with git (easy to update)
+
+Clone the repository anywhere and link the addon folder into `AddOns/`.
+
+Windows (Command Prompt; a junction needs no admin rights):
+
+```bat
+git clone https://github.com/AustralianSimon/wow-roguenator.git
+mklink /J "C:\path\to\WoW Forever\_classic_\Interface\AddOns\Roguenator" "%CD%\wow-roguenator\Roguenator"
+```
+
+macOS / Linux:
+
+```sh
+git clone https://github.com/AustralianSimon/wow-roguenator.git
+ln -s "$PWD/wow-roguenator/Roguenator" "/path/to/WoW Forever/_classic_/Interface/AddOns/Roguenator"
+```
+
+### 3. Enable it in game
+
+1. Restart the game completely (a `/reload` doesn't pick up new addons).
+2. On the character select screen, click **AddOns** and make sure
+   **Roguenator** is ticked.
+3. If it's listed as *out of date*, tick **Load out of date AddOns**.
+4. Log in on your Rogue. The combo bar, energy bar and Sap countdown
+   appear; type `/rgn` to open the settings.
+
+### Update
+
+- ZIP install: delete `AddOns/Roguenator/` and repeat step 2a. Your
+  settings are kept (they're stored in the `WTF/` folder, not the addon
+  folder).
+- git install: run `git pull` in the cloned folder, then restart the game
+  or `/reload`.
+
+### Uninstall
+
+Delete `AddOns/Roguenator/` (or the link). To remove the saved settings
+too, delete `Roguenator.lua` from
+`WTF/Account/<account>/<realm>/<character>/SavedVariables/`.
+
+### Troubleshooting
+
+- **Not in the AddOns list:** check the folder layout above. The usual
+  mistake is a nested folder such as
+  `AddOns/wow-roguenator-main/Roguenator/` or
+  `AddOns/Roguenator/Roguenator/`.
+- **`/rgn` does nothing:** the addon didn't load. Check that it's enabled
+  on the character select screen, and look for a Lua error (enable them
+  with `/console scriptErrors 1`).
+- **Frames are off screen:** type `/rgn reset`.
 
 ## Use
 
