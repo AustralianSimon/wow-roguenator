@@ -1,0 +1,53 @@
+# --- WoW addon build / packaging output ---
+# Packaged release archives and staging dirs (e.g. BigWigs packager)
+.release/
+release/
+dist/
+build/
+*.zip
+
+# Embedded libraries fetched by the packager via .pkgmeta externals
+# (uncomment if libs are pulled at package time instead of committed)
+# Libs/
+
+# --- WoW client artifacts (if the repo is symlinked into Interface/AddOns) ---
+# SavedVariables and other per-account/character data should never be committed
+WTF/
+SavedVariables/
+*.bak
+*.lua.bak
+
+# --- Lua tooling ---
+luacov.stats.out
+luacov.report.out
+.luarocks/
+lua_modules/
+
+# --- Editors / IDEs ---
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.sublime-workspace
+*.swp
+*.swo
+*~
+\#*\#
+.\#*
+
+# --- OS files ---
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# --- Logs / temp ---
+*.log
+*.tmp
+tmp/
+
+# --- Local env / secrets ---
+.env
+.env.*
