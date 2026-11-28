@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (luacheck)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: leafo/gh-actions-lua@v11
+        with:
+          luaVersion: "5.1.5"
+
+      - uses: leafo/gh-actions-luarocks@v5
+
+      - name: Install luacheck
+        run: luarocks install luacheck
+
+      - name: Run luacheck
+        # --formatter plain gives file:line:col output that GitHub links up.
+        run: luacheck . --formatter plain --codes
+
+  test:
+    name: Tests (Lua 5.1)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # WoW Forever runs Lua 5.1, so test on exactly that.
+      - uses: leafo/gh-actions-lua@v11
+        with:
+          luaVersion: "5.1.5"
+
+      - uses: leafo/gh-actions-luarocks@v5
+
+      - name: Install busted
+        run: luarocks install busted
+
+      - name: Run specs with busted
+        run: busted --output=utfTerminal tests
+
+      - name: Run specs with the built-in runner
+        # Keeps tests/run.lua (used by contributors without busted) working.
+        run: lua tests/run.lua
+
+  addon:
+    name: Addon structure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Roguenator.toc
+        run: bash .github/scripts/check_toc.sh
+
+      - name: Check tests/run.lua spec list
+        run: bash .github/scripts/check_spec_list.sh

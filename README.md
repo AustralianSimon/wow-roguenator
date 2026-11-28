@@ -128,3 +128,16 @@ luacheck .            # lint (config in .luacheckrc)
 ```
 
 Run both from the repository root.
+
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to
+`main`:
+
+- **Lint**: `luacheck .` on Lua 5.1.
+- **Tests**: `busted tests` and `lua tests/run.lua` on Lua 5.1.5.
+- **Addon structure**: `.github/scripts/check_toc.sh` checks that
+  `Roguenator.toc` has `## Interface: 16001`, that every file it lists
+  exists and that every `.lua` file is listed.
+  `.github/scripts/check_spec_list.sh` checks that `tests/run.lua` lists
+  every `*_spec.lua` file.
