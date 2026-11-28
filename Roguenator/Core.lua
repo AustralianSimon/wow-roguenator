@@ -277,13 +277,13 @@ function ns:MakeMovable(frame, key, label)
     text:SetText(label or key)
     text:Hide()
 
-    frame:SetScript("OnDragStart", function(self)
-        if not ns.db.locked then self:StartMoving() end
+    frame:SetScript("OnDragStart", function(f)
+        if not ns.db.locked then f:StartMoving() end
     end)
-    frame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        if self.SetUserPlaced then self:SetUserPlaced(false) end
-        local fx, fy = self:GetCenter()
+    frame:SetScript("OnDragStop", function(f)
+        f:StopMovingOrSizing()
+        if f.SetUserPlaced then f:SetUserPlaced(false) end
+        local fx, fy = f:GetCenter()
         local rx, ry = root:GetCenter()
         if fx and rx then
             ns.db.positions[key] = { Snap(fx - rx), Snap(fy - ry) }
