@@ -1,8 +1,14 @@
 # Roguenator — Rough Design
 
-Status: **draft, revision 2**. Nothing here is built yet.
+Status: **draft, revision 3**. Nothing here is built yet.
 
-Revision 2 takes in the answers from the first review (2026-11-28):
+Revision 3 (2026-11-28) follows the architecture review: WoW Forever runs
+a **modern Classic-style client** (build 71139, interface `16001`,
+Lua 5.1), not the vanilla 1.12 client revision 2 assumed. The API
+choices, triggers, settings menu and code layout below are updated to
+match. Section 7 lists what still has to be checked in game.
+
+Revision 2 took in the answers from the first review (2026-11-28):
 target server **WoW Forever**, a **Sap countdown**, an **energy bar with
 user-chosen ability markers** plus a **settings menu**, and a look styled
 after **Ellesmere's UI**. See §6 for what was decided and what's still open.
@@ -25,24 +31,19 @@ Classic-style mechanics, which this server has:
 - Combo points are **stored on the target** and are lost when you switch
   targets.
 
-**Assumption to check before we write code:** WoW Forever runs a
-**vanilla 1.12.x client** (interface `11200`). That client is very
-different from the modern Classic Era client:
+**Client (confirmed in review, task #7):** `GetBuildInfo()` returns
+`1.60.1 | 71139 | Nov 24 2026 | 16001 | Lua 5.1`. That is a modern
+Classic-style client:
 
-| | 1.12 client (assumed) | Modern Classic Era (1.15) |
-|---|---|---|
-| Lua | 5.0 (`table.getn`, `arg`, no `#`, no `select`) | 5.1 |
-| Event handlers | globals `this`, `event`, `arg1…` | handler arguments |
-| Energy event | `UNIT_ENERGY` | `UNIT_POWER_FREQUENT` |
-| Combo points | `GetComboPoints()`, event `PLAYER_COMBO_POINTS` | `GetComboPoints("player","target")`, `UNIT_POWER_*` |
-| Timers | OnUpdate only | `C_Timer` |
-| Spell cost lookup | tooltip scan only | `GetSpellPowerCost` |
+- TOC: `## Interface: 16001`.
+- Lua 5.1: `#`, `select`, `...` and handler arguments all work.
+- Modern APIs such as `UnitPower`, `C_Timer` and `BackdropTemplate` are
+  expected to be there. `C_Spell` and `Settings` probably are too, but we
+  feature-detect them (§5) because `1.60.1` is not a standard Blizzard
+  version.
 
-To check: type `/script DEFAULT_CHAT_FRAME:AddMessage(GetBuildInfo())` in
-game (or look at the patch number on the login screen). If the server
-turns out to use the modern client, we only change the small API
-compatibility layer (`Compat.lua`, §5). The rest of the design stays the
-same. Retail is **out of scope**.
+The vanilla 1.12 client (interface `11200`, Lua 5.0) and Retail are
+**out of scope**.
 
 ## 2. Features
 
@@ -57,10 +58,20 @@ same. Retail is **out of scope**.
 - Optional colour ramp (e.g. yellow → orange → red at 5) so "ready to
   finish" can be read at a glance.
 
-**Update triggers (1.12):** `PLAYER_COMBO_POINTS`, `PLAYER_TARGET_CHANGED`
-and `PLAYER_ENTERING_WORLD` for the starting state. If the server doesn't
-fire these reliably, we fall back to a cheap OnUpdate poll throttled to
-~10 Hz.
+**Update triggers:**
+
+- `UNIT_POWER_UPDATE` / `UNIT_POWER_FREQUENT` for `player` with
+  powerType `"COMBO_POINTS"`.
+- `PLAYER_TARGET_CHANGED`.
+- `PLAYER_ENTERING_WORLD` for the starting state.
+- `PLAYER_COMBO_POINTS` as well, if it still fires on this build
+  (registering it is harmless if it doesn't).
+
+The combo point count comes from the helper in `Core.lua` (§5), which
+uses `GetComboPoints("player", "target")` or
+`UnitPower("player", Enum.PowerType.ComboPoints)`, whichever exists and
+matches the "stored on the target" behaviour. No polling fallback unless
+testing shows the events are unreliable.
 
 ### 2.2 Energy tick timer (MVP)
 
@@ -72,8 +83,9 @@ fire these reliably, we fall back to a cheap OnUpdate poll throttled to
 **How we detect a tick.** The client has no "tick" event, so we work it
 out:
 
-1. Listen to `UNIT_ENERGY` for `player` (`UNIT_POWER_FREQUENT` on a modern
-   client) and read `UnitMana("player")`.
+1. Listen to `UNIT_POWER_FREQUENT` for `player` (powerType `"ENERGY"`)
+   and read `UnitPower("player", Enum.PowerType.Energy)`. If `Enum` or
+   `Enum.PowerType` is missing, use `UnitPower("player", 3)`.
 2. If energy **went up**, and the increase matches the expected tick
    (≈20, or ≈40 under Adrenaline Rush), or energy just reached max, record
    `lastTick = GetTime()`.
@@ -93,6 +105,9 @@ landing exactly on max) are the riskiest part of the addon. We should
 prototype this early and keep the logic in a pure Lua module that can be
 unit-tested.
 
+The tick logic assumes **2.0 s / 20 energy** per tick. This is still to
+be confirmed in game on WoW Forever (§7).
+
 ### 2.3 Sap countdown (MVP)
 
 What you asked for: **how long until I have enough energy to Sap.**
@@ -108,13 +123,28 @@ What you asked for: **how long until I have enough energy to Sap.**
   ```
 
 - Sap cost defaults to **65** and can be changed in settings (in case of
-  talents, gear or server changes). Read it from the spellbook tooltip
-  when we can.
+  talents, gear or server changes). The actual cost is read from the
+  spell power cost API (see Abilities below), so a user override is only
+  needed if that API is missing or wrong.
 - By default it shows **only while stealthed or out of combat**, which is
   when Sap matters. You can make it always visible.
 - **Generalised:** the countdown can follow any ability, not only Sap
   (for example Cheap Shot, Ambush or Eviscerate). Sap is the default.
   Later we can show more than one countdown.
+
+**Abilities and costs (`Abilities.lua`).** Costs are looked up in this
+order:
+
+1. **User override** from settings, if set.
+2. **Spell power cost API:** `C_Spell.GetSpellPowerCost(spellID)` if
+   it exists, otherwise `GetSpellPowerCost(spellID)`. Take the entry
+   whose type is energy. Look the cost up again on
+   `SPELLS_CHANGED` (and `CHARACTER_POINTS_CHANGED` / `PLAYER_TALENT_UPDATE`,
+   whichever fires on this build) so talents are reflected.
+3. **Static table** of default rogue costs, used only if neither API
+   returns a value.
+
+No tooltip scanning.
 
 ### 2.4 Energy bar with chosen ability markers (MVP)
 
@@ -162,9 +192,27 @@ new feature gets its own toggle in settings.
 
 ### 4.1 Settings menu
 
-A standalone, movable settings window in the same visual style as the
-bars (§4.2). The 1.12 client has no Interface Options addon tab we could
-rely on, so we build our own window. Tabs:
+**Recommendation:** register the addon in the game's own options window,
+and draw our own Ellesmere-styled content inside it.
+
+- If the native Settings API exists (`Settings` and
+  `Settings.RegisterCanvasLayoutCategory`), create one canvas frame,
+  register it with `Settings.RegisterCanvasLayoutCategory(frame,
+  "Roguenator")` and `Settings.RegisterAddOnCategory(category)`. The addon
+  then shows up under the game's AddOns options.
+- On that canvas we lay out our own content in the §4.2 style (dark
+  panel, flat accents, our tab strip). We **reuse the stock widget
+  templates** (`UICheckButtonTemplate`, the stock slider and dropdown
+  templates, `ScrollBox` for the ability checklist, `InputBoxTemplate`
+  for numbers) and re-skin them (flat textures, our font and colours)
+  instead of writing every widget by hand.
+- `/rgn config` opens our category directly
+  (`Settings.OpenToCategory(category:GetID())`).
+- **Fallback:** if `Settings` is missing, put the same canvas inside a
+  standalone, movable frame and have `/rgn config` show that. The
+  content code is the same either way; only the host frame differs.
+
+Tabs on the canvas:
 
 | Tab | Contents |
 |-----|----------|
@@ -175,8 +223,9 @@ rely on, so we build our own window. Tabs:
 | **Countdown** | Which ability to count down to (default Sap), cost override, when to show (stealth / out of combat / always), "READY" colour |
 
 Widgets we need: checkbox, slider, colour swatch, number input, dropdown,
-and a scrollable checklist. We keep them small and write them ourselves
-rather than pull in a library.
+and a scrollable checklist. All but the colour swatch come from stock
+templates (re-skinned); the swatch opens the stock `ColorPickerFrame`. No
+library needed.
 
 ### 4.2 Visual style: Ellesmere's UI
 
@@ -198,6 +247,11 @@ The look follows **Ellesmere's UI**: clean, flat and modern. We copy the
 - The settings window uses the same palette: dark panel, class-colour
   accent on the selected tab and active toggles.
 
+- Every frame that calls `SetBackdrop` must be created with
+  `BackdropTemplate`: `CreateFrame("Frame", name, parent,
+  "BackdropTemplate")`. Without it `SetBackdrop` does not exist on a
+  modern client.
+
 All colours and sizes live in one `Style.lua` table, so the theme can be
 tweaked in one place.
 
@@ -205,18 +259,18 @@ tweaked in one place.
 
 ```
 Roguenator/
-  Roguenator.toc        # Interface version(s), SavedVariables
-  Compat.lua            # thin wrapper over client API differences (1.12 vs 1.15)
+  Roguenator.toc        # ## Interface: 16001, SavedVariables
   Style.lua             # colours, sizes, font, flat-texture helpers
-  Core.lua              # init, event dispatch, class check, DB defaults
-  Abilities.lua         # rogue ability cost table + tooltip cost lookup
+  Core.lua              # init, event dispatch, class check, DB defaults,
+                        # a few API feature-detect helpers
+  Abilities.lua         # cost lookup: override -> spell power cost API -> static table
   TickTracker.lua       # pure logic: energy samples -> tick predictions
   Countdown.lua         # pure logic: energy + tick -> seconds until cost
   ComboBar.lua          # combo pip frame
   EnergyBar.lua         # energy bar + ability markers + tick spark
   CountdownFrame.lua    # Sap/ability countdown display
   Config.lua            # slash commands
-  Options.lua           # settings window and widgets
+  Options.lua           # settings canvas (Settings API or standalone fallback)
 tests/
   tick_tracker_spec.lua # busted specs against mocked time/energy samples
   countdown_spec.lua
@@ -226,11 +280,35 @@ tests/
   add LibStub/Ace3 later if the options UI gets big.
 - `TickTracker` and `Countdown` take plain values (time, energy,
   maxEnergy, cost) and don't touch the WoW API, so they can be tested
-  offline with `busted`. Write them in the **Lua 5.0 subset** so the same
-  code runs on the 1.12 client.
-- Lint with `luacheck` using a WoW globals config.
-- Update the UI in a throttled OnUpdate, only while the frame is shown.
-  Rogues watch this every second, so CPU use matters.
+  offline with `busted`.
+- Write against **Lua 5.1**: `#`, `select`, `...` and event handler
+  arguments (`function(self, event, ...)`), no `this` / `arg1` globals.
+- Lint with `luacheck`, `std = "lua51"` plus a list of the WoW globals
+  we use.
+- **No separate compat layer.** A few lines in `Core.lua` pick the API
+  that exists on this build, by checking for the function, never by
+  comparing version numbers (`1.60.1` is not a standard Blizzard
+  version). For example:
+
+  ```lua
+  local GetPowerCost = (C_Spell and C_Spell.GetSpellPowerCost)
+      or GetSpellPowerCost
+
+  local ENERGY = (Enum and Enum.PowerType and Enum.PowerType.Energy) or 3
+
+  local function GetTargetComboPoints()
+      if GetComboPoints then
+          return GetComboPoints("player", "target")
+      end
+      return UnitPower("player", Enum.PowerType.ComboPoints)
+  end
+  ```
+
+- **Timers:** use `C_Timer.After` / `C_Timer.NewTimer` for one-off
+  delays (re-sync after a loading screen, alert fade-outs). Keep a
+  throttled OnUpdate only for the moving tick spark and the countdown
+  text, and only while those frames are shown. Rogues watch this every
+  second, so CPU use matters.
 
 ## 6. Decisions and open questions
 
@@ -243,12 +321,39 @@ tests/
    2.4 energy bar with markers (ideas A and B), and the settings menu.
 4. **Style:** Ellesmere's UI look (§4.2).
 
+**Decided (architecture review, task #7, 2026-11-28):**
+
+5. **Client build:** WoW Forever is build 71139 (`1.60.1`), TOC
+   `## Interface: 16001`, Lua 5.1. The 1.12 client is out of scope, and
+   there is no `Compat.lua` (§5).
+6. **Settings:** registered in the game's options via the Settings API
+   when available, standalone frame otherwise (§4.1).
+
 **Still open:**
 
-1. **Exact client build of WoW Forever:** is it 1.12.x (assumed) or a
-   modern Classic client? This decides `Compat.lua` and the TOC interface
-   number.
-2. Does the server use custom energy values (tick size, Sap cost,
+1. Does the server use custom energy values (tick size, Sap cost,
    talents)? If yes, the defaults in `Abilities.lua` need adjusting.
-3. Should the Sap countdown follow only one ability, or would several at
+2. Should the Sap countdown follow only one ability, or would several at
    once be useful (for example Sap and Cheap Shot)?
+
+## 7. Verify in game
+
+Check these on WoW Forever before or while building the MVP. Most can be
+answered with `/dump` or a short `/run`.
+
+- [ ] **Energy tick:** interval is 2.0 s and amount is 20 (watch
+  `UnitPower("player", 3)` while regenerating).
+- [ ] **Sap cost:** 65 energy, or something else on this server
+  (`/dump C_Spell and C_Spell.GetSpellPowerCost(6770) or
+  GetSpellPowerCost(6770)`).
+- [ ] **Combo points on the target:** switch targets after building
+  points. Do they go to 0 and come back when you switch back? Which of
+  `GetComboPoints("player","target")` and
+  `UnitPower("player", Enum.PowerType.ComboPoints)` gives the right
+  number?
+- [ ] **Combo point events:** do `UNIT_POWER_UPDATE` /
+  `UNIT_POWER_FREQUENT` fire with `"COMBO_POINTS"`? Does
+  `PLAYER_COMBO_POINTS` still fire?
+- [ ] **Settings API:** `/dump Settings` (and
+  `Settings.RegisterCanvasLayoutCategory`).
+- [ ] **C_Spell:** `/dump C_Spell` (and `C_Spell.GetSpellPowerCost`).
