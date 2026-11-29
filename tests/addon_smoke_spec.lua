@@ -86,7 +86,13 @@ describe("addon smoke test", function()
         _G.SlashCmdList.ROGUENATOR("reset")
         assert.is_nil(ns.db.positions.combo)
         _G.SlashCmdList.ROGUENATOR("config")
-        assert.are.equal(42, Mock.openedCategory)
+        assert.is_true(_G.RoguenatorOptionsWindow:IsShown())
+        _G.SlashCmdList.ROGUENATOR("config")
+        assert.is_false(_G.RoguenatorOptionsWindow:IsShown())
+        _G.SlashCmdList.ROGUENATOR("markers")
+        assert.is_true(_G.RoguenatorOptionsWindow:IsShown())
+        assert.are.equal(ns.Options.TAB_MARKERS, ns.Options.selected)
+        assert.is_true(ns.Options.tabs[ns.Options.TAB_MARKERS].page:IsShown())
         _G.SlashCmdList.ROGUENATOR("help")
     end)
 
@@ -99,8 +105,7 @@ describe("addon smoke test", function()
 
     it("opens every settings tab and refreshes controls", function()
         local ns = login()
-        local canvas = Mock.settingsCanvas
-        canvas:Show()
+        ns.Options:Open()
         for i = 1, #ns.Options.tabs do
             ns.Options:SelectTab(i)
             ns.Options.tabs[i].page:Refresh()
@@ -118,7 +123,7 @@ describe("addon smoke test", function()
 
     it("edits values through sliders, dropdowns and cost inputs", function()
         local ns = login()
-        Mock.settingsCanvas:Show()
+        ns.Options:Open()
         -- Energy bar tab: first slider is Width, the dropdown is the tick mode.
         ns.Options:SelectTab(3)
         local page = ns.Options.tabs[3].page
@@ -160,6 +165,68 @@ describe("addon smoke test", function()
         input:SetText("")
         input:GetScript("OnEnterPressed")(input)
         assert.is_nil(ns.db.costOverrides.CheapShot)
+    end)
+
+    it("adds a launcher page to the game options", function()
+        local ns = login()
+        local launcher = Mock.settingsCanvas
+        assert.are.equal(_G.RoguenatorOptionsLauncher, launcher)
+        local button
+        for _, child in ipairs(Mock.frames) do
+            if child._parent == launcher and child._type == "Button" then button = child end
+        end
+        button:GetScript("OnClick")()
+        assert.is_true(_G.RoguenatorOptionsWindow:IsShown())
+        assert.is_true(ns.Options.canvas:IsVisible())
+    end)
+
+    it("prints the /rgn hint once", function()
+        local ns = login()
+        assert.is_true(ns.db.seenHint)
+        local hints = 0
+        for _, m in ipairs(Mock.messages) do
+            if m:find("/rgn") then hints = hints + 1 end
+        end
+        assert.are.equal(1, hints)
+    end)
+
+    it("picks up energy changes when no power event fires", function()
+        local ns, state = login()
+        state.energy = 35
+        Mock.Tick(0.2)
+        assert.are.equal(35, ns.energy)
+        assert.are.equal("35 / 100", ns.EnergyBar.text:GetText())
+        -- Markers follow the polled value too.
+        local markerIdle = ns.Style.colors.markerIdle
+        ns.EnergyBar.bar:SetSize(198, 12)
+        Mock.Tick(0.2)
+        local ss = ns.EnergyBar.markers[1] -- Sinister Strike, 45
+        assert.are.equal(markerIdle[1], ss.line._color[1])
+    end)
+
+    it("refreshes energy on power events with any powerType token", function()
+        local ns, state = login()
+        state.energy = 20
+        Mock.Fire("UNIT_POWER_UPDATE", "player", "SOMETHING_ELSE")
+        assert.are.equal(20, ns.energy)
+    end)
+
+    it("picks up combo points when no event fires", function()
+        local ns, state = login()
+        state.target, state.combo = true, 2
+        Mock.Tick(0.2)
+        local pips = ns.ComboBar.pips
+        assert.are.equal(ns.Style.colors.accent[1], pips[2]._color[1])
+        assert.are.equal(ns.Style.colors.pipEmpty[1], pips[3]._color[1])
+    end)
+
+    it("falls back to UnitPower when GetComboPoints reports 0", function()
+        local ns, state = login()
+        _G.GetComboPoints = function() return 0 end
+        state.target, state.combo = true, 3
+        assert.are.equal(3, ns.API.GetTargetComboPoints())
+        state.target = false
+        assert.are.equal(0, ns.API.GetTargetComboPoints())
     end)
 
     it("falls back to a standalone window without the Settings API", function()

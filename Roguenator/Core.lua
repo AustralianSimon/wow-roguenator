@@ -20,7 +20,9 @@ API.ENERGY = (PowerType and PowerType.Energy) or 3
 API.COMBO_POINTS = (PowerType and PowerType.ComboPoints) or 4
 
 function API.GetEnergy()
-    return UnitPower("player", API.ENERGY) or 0
+    local v = UnitPower("player", API.ENERGY)
+    if v == nil then v = UnitPower("player") end
+    return v or 0
 end
 
 function API.GetMaxEnergy()
@@ -29,12 +31,19 @@ function API.GetMaxEnergy()
     return m
 end
 
+-- Combo points on the current target. Both APIs are asked and the larger
+-- answer wins: on some builds one of them always returns 0 (task #14:
+-- pips never lit), and neither can report more points than you have.
 function API.GetTargetComboPoints()
     if not UnitExists("target") then return 0 end
+    local points = 0
     if GetComboPoints then
-        return GetComboPoints("player", "target") or 0
+        local ok, v = pcall(GetComboPoints, "player", "target")
+        if ok and type(v) == "number" then points = v end
     end
-    return UnitPower("player", API.COMBO_POINTS) or 0
+    local ok, v = pcall(UnitPower, "player", API.COMBO_POINTS)
+    if ok and type(v) == "number" and v > points then points = v end
+    return points
 end
 
 local GetPowerCostRaw = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
@@ -225,6 +234,30 @@ local function SampleEnergy()
     ns:Fire("ENERGY", energy, maxEnergy, isTick)
 end
 
+-- Fallback poll (task #14): if the power events don't fire on this build,
+-- or fire with a different powerType token, the bars froze. Every
+-- POLL_INTERVAL we compare the live values with what we last showed and
+-- update only when they differ, so this costs next to nothing when the
+-- events do work.
+local POLL_INTERVAL = 0.1
+local lastCombo
+
+local function CheckCombo()
+    local points = API.GetTargetComboPoints()
+    if points ~= lastCombo then
+        lastCombo = points
+        ns:Fire("COMBO")
+    end
+end
+
+local function Poll()
+    if API.GetEnergy() ~= ns.energy or API.GetMaxEnergy() ~= ns.maxEnergy then
+        SampleEnergy()
+    end
+    CheckCombo()
+end
+ns.Poll = Poll
+
 local function ResyncEnergy()
     ns.tracker:Reset()
     SampleEnergy()
@@ -346,29 +379,42 @@ local function Enable()
     ns:On("SETTINGS", function() ns:ApplySettings() end)
     ns:ApplySettings()
 
-    -- Energy
-    ns:RegisterEvent("UNIT_POWER_FREQUENT", function(_, unit, powerType)
-        if unit == "player" and powerType == "ENERGY" then SampleEnergy() end
-    end, "player")
-    ns:RegisterEvent("UNIT_MAXPOWER", function(_, unit, powerType)
-        if unit == "player" and (powerType == nil or powerType == "ENERGY") then SampleEnergy() end
-    end, "player")
+    -- Energy and combo points. Any player power event re-reads both
+    -- values; we don't trust the powerType token, which differs between
+    -- builds. Unknown events (old UNIT_ENERGY etc.) are skipped by
+    -- RegisterEvent. The poll below catches anything the events miss.
+    local function combo()
+        lastCombo = API.GetTargetComboPoints()
+        ns:Fire("COMBO")
+    end
+    local function power(_, unit)
+        if unit ~= nil and unit ~= "player" then return end
+        if API.GetEnergy() ~= ns.energy or API.GetMaxEnergy() ~= ns.maxEnergy then
+            SampleEnergy()
+        end
+        combo()
+    end
+    for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE",
+        "UNIT_MAXPOWER", "UNIT_ENERGY", "UNIT_MAXENERGY", "UNIT_COMBO_POINTS" }) do
+        ns:RegisterEvent(event, power, "player")
+    end
+    ns:RegisterEvent("PLAYER_COMBO_POINTS", combo) -- may not exist on this build
     ns:RegisterEvent("PLAYER_ENTERING_WORLD", function()
         ResyncEnergy()
-        ns:Fire("COMBO")
+        combo()
         ns:Fire("STATE")
         ns:UpdateRootAlpha()
     end)
 
-    -- Combo points
-    local function combo() ns:Fire("COMBO") end
-    ns:RegisterEvent("UNIT_POWER_UPDATE", function(_, unit, powerType)
-        if unit == "player" and powerType == "COMBO_POINTS" then combo() end
-    end, "player")
-    ns:RegisterEvent("UNIT_POWER_FREQUENT", function(_, unit, powerType)
-        if unit == "player" and powerType == "COMBO_POINTS" then combo() end
-    end, "player")
-    ns:RegisterEvent("PLAYER_COMBO_POINTS", combo) -- may not exist on this build
+    local poller = CreateFrame("Frame")
+    local sinceLastPoll = 0
+    poller:SetScript("OnUpdate", function(_, elapsed)
+        sinceLastPoll = sinceLastPoll + elapsed
+        if sinceLastPoll < POLL_INTERVAL then return end
+        sinceLastPoll = 0
+        Poll()
+    end)
+    ns.poller = poller
 
     -- State: target, combat, stealth
     local function state()
@@ -393,6 +439,11 @@ local function Enable()
     ns:RegisterEvent("PLAYER_TALENT_UPDATE", costs)
 
     if ns.Options and ns.Options.Init then ns.Options:Init() end
+
+    if not ns.db.seenHint then
+        ns.db.seenHint = true
+        ns:Print("type /rgn to open settings (ability markers, combo points, energy bar).")
+    end
 end
 
 local loader = CreateFrame("Frame")

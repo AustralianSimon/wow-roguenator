@@ -108,7 +108,10 @@ too, delete `Roguenator.lua` from
 
 ## Use
 
-- `/rgn` or `/rgn config`: open the settings.
+- `/rgn` or `/rgn config`: open the settings window. It's also listed
+  under the game's AddOns options, with a button that opens the same window.
+- `/rgn markers`: open the settings on the **Ability markers** tab, where
+  you tick the abilities to mark on the energy bar.
 - `/rgn unlock`: drag the frames around. `/rgn lock` when you're done.
 - `/rgn reset`: put the frames back in their default positions.
 

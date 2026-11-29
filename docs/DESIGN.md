@@ -245,6 +245,23 @@ checklist uses `UIPanelScrollFrameTemplate` instead of `ScrollBox`, which
 is simpler for a fixed list of about 20 rows. Colour choices are saved in
 `RoguenatorDB.colors`.
 
+**Build note (task #14):** the canvas is now always hosted in our own
+standalone window. On WoW Forever `Settings.OpenToCategory` didn't
+reliably show it, so users couldn't find the ability marker list. When
+the Settings API exists, the game's AddOns options get a small launcher
+page with an "Open settings" button. `/rgn markers` opens the window on
+the Ability markers tab, and the first login prints a `/rgn` hint.
+
+**Build note (task #14):** power updates. In game the energy bar froze
+at 100 and combo pips never lit, so the event filtering is now looser and
+there is a fallback. Any player power event (`UNIT_POWER_FREQUENT`,
+`UNIT_POWER_UPDATE`, `UNIT_MAXPOWER`, plus the old `UNIT_ENERGY` /
+`UNIT_COMBO_POINTS` if they exist) re-reads energy and combo points,
+whatever its powerType token says. A 0.1 s poll compares the live values
+with the last ones shown and updates only on a change. Combo points are
+the larger of `GetComboPoints("player", "target")` and
+`UnitPower("player", ComboPoints)`.
+
 ### 4.2 Visual style: Ellesmere's UI
 
 The look follows **Ellesmere's UI**: clean, flat and modern. We copy the
