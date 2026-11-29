@@ -116,6 +116,7 @@ function EnergyBar:Update()
 
     local width = self.bar:GetWidth()
     local height = self.bar:GetHeight()
+    self.laidOutWidth = width
     local perTick = ns.tracker:TickAmount()
     local showLabels = ns.db.markers.showLabels
     for i, info in ipairs(self.active or {}) do
@@ -153,6 +154,10 @@ function EnergyBar:OnUpdate(elapsed)
     self.elapsed = (self.elapsed or 0) + elapsed
     if self.elapsed < UPDATE_INTERVAL then return end
     self.elapsed = 0
+
+    -- Markers are placed from the bar width. If the size settled after
+    -- the last Update (and OnSizeChanged didn't fire), place them again.
+    if self.bar:GetWidth() ~= self.laidOutWidth then self:Update() end
 
     local now = GetTime()
     local progress = ns.tracker:Progress(now)

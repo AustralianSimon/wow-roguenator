@@ -661,28 +661,57 @@ function Options:BuildStandalone(canvas)
     self.host = host
 end
 
+-- A small page in the game's AddOns options with a button that opens our
+-- window. The full canvas used to live there, but on this client
+-- Settings.OpenToCategory doesn't reliably show it and the panel can be
+-- too small for the ability list (task #14), so it is always hosted in
+-- our own window now.
+function Options:BuildLauncher()
+    local launcher = CreateFrame("Frame", "RoguenatorOptionsLauncher", UIParent)
+    launcher:Hide()
+    local title = W.Label(launcher, "Roguenator", Style.sizes.fontLarge + 2, C.accent)
+    title:SetPoint("TOPLEFT", 16, -16)
+    local info = W.Label(launcher, "Settings open in their own window. You can also type /rgn.",
+        Style.sizes.fontNormal, C.textDim)
+    info:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -10)
+    local open = W.Button(launcher, "Open settings", 160, function()
+        if SettingsPanel and SettingsPanel:IsShown() and HideUIPanel then
+            pcall(HideUIPanel, SettingsPanel)
+        end
+        self:Open()
+    end)
+    open:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -14)
+    self.launcher = launcher
+    return launcher
+end
+
 function Options:Init()
     if self.canvas then return end
     local canvas = self:BuildCanvas()
+    self:BuildStandalone(canvas)
     if HasSettingsAPI() then
-        local ok, category = pcall(Settings.RegisterCanvasLayoutCategory, canvas, "Roguenator")
+        local launcher = self:BuildLauncher()
+        local ok, category = pcall(Settings.RegisterCanvasLayoutCategory, launcher, "Roguenator")
         if ok and category then
-            Settings.RegisterAddOnCategory(category)
+            pcall(Settings.RegisterAddOnCategory, category)
             self.category = category
-            return
         end
     end
-    self:BuildStandalone(canvas)
 end
 
-function Options:Open()
+-- Show the settings window. With a tab index, open on that tab and keep
+-- the window open; without one, toggle it.
+function Options:Open(tab)
     if not self.canvas then self:Init() end
-    if self.category then
-        local id = self.category.GetID and self.category:GetID() or self.category.ID
-        Settings.OpenToCategory(id)
+    if tab then
+        self.selected = tab
+        if self.tabs then self:SelectTab(tab) end
+        self.host:Show()
     else
         self.host:SetShown(not self.host:IsShown())
     end
 end
+
+Options.TAB_MARKERS = 4
 
 ns.Options = Options

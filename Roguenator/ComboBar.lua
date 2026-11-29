@@ -11,7 +11,11 @@ function ComboBar:Enable()
     local f = Style.CreatePanel("RoguenatorComboBar", ns:GetRoot())
     self.frame = f
     self.pips = {}
+    self.pipBorders = {}
     for i = 1, MAX_POINTS do
+        -- Each pip gets its own 1px outline so empty slots stay visible
+        -- on dark backgrounds (task #14).
+        self.pipBorders[i] = Style.FlatTexture(f, "BORDER", Style.colors.pipBorder)
         self.pips[i] = Style.FlatTexture(f, "ARTWORK", Style.colors.pipEmpty)
     end
     ns:MakeMovable(f, "combo", "Combo points")
@@ -32,6 +36,10 @@ function ComboBar:Layout()
         pip:ClearAllPoints()
         pip:SetSize(size, size)
         pip:SetPoint("LEFT", f, "LEFT", gap + 1 + (i - 1) * (size + gap), 0)
+        local border = self.pipBorders[i]
+        border:ClearAllPoints()
+        border:SetPoint("TOPLEFT", pip, "TOPLEFT", -1, 1)
+        border:SetPoint("BOTTOMRIGHT", pip, "BOTTOMRIGHT", 1, -1)
     end
     ns:PlaceElement(f, "combo")
     self:Update()
