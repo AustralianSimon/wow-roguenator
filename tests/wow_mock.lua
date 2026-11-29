@@ -171,7 +171,7 @@ function Mock.Install(opts)
     }
     Mock.state = state
 
-    _G.unpack = _G.unpack or table.unpack
+    _G.unpack = _G.unpack or table.unpack -- luacheck: ignore 143
     _G.UIParent = new("Frame")
     _G.CreateFrame = function(objType, name, parent)
         local f = new(objType, parent)
