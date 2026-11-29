@@ -17,6 +17,25 @@ local function energy(state, now, value)
     Mock.Fire("UNIT_POWER_FREQUENT", "player", "ENERGY")
 end
 
+-- A pip is lit when its StatusBar is full: value >= its max (i).
+-- A secret value is passed through untouched; return it as-is.
+local function pipValue(pip)
+    return pip._value
+end
+
+local function lit(pip)
+    local _, hi = pip:GetMinMaxValues()
+    return pip._value >= hi
+end
+
+local function litCount(ns)
+    local n = 0
+    for _, pip in ipairs(ns.ComboBar.pips) do
+        if lit(pip) then n = n + 1 end
+    end
+    return n
+end
+
 describe("addon smoke test", function()
     it("logs in as a rogue and builds every element", function()
         local ns = login()
@@ -58,11 +77,19 @@ describe("addon smoke test", function()
         Mock.Fire("PLAYER_TARGET_CHANGED")
         local pips = ns.ComboBar.pips
         local mid = ns.Style.colors.pipMid
-        assert.are.equal(mid[1], pips[4]._color[1])
-        assert.are.equal(ns.Style.colors.pipEmpty[1], pips[5]._color[1])
+        assert.are.equal(4, litCount(ns))
+        assert.is_true(lit(pips[4]))
+        assert.is_false(lit(pips[5]))
+        assert.are.equal(mid[2], pips[4]._color[2])
         state.combo = 5
         Mock.Fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
-        assert.are.equal(ns.Style.colors.pipMax[1], pips[5]._color[1])
+        assert.are.equal(5, litCount(ns))
+        assert.are.equal(ns.Style.colors.pipMax[2], pips[5]._color[2])
+        -- Switching to a target without points clears the pips.
+        state.combo = 0
+        Mock.Fire("PLAYER_TARGET_CHANGED")
+        assert.are.equal(0, litCount(ns))
+        assert.are.equal(0, #ns.errors)
     end)
 
     it("hides the countdown in combat unless stealthed", function()
@@ -215,9 +242,73 @@ describe("addon smoke test", function()
         local ns, state = login()
         state.target, state.combo = true, 2
         Mock.Tick(0.2)
-        local pips = ns.ComboBar.pips
-        assert.are.equal(ns.Style.colors.accent[1], pips[2]._color[1])
-        assert.are.equal(ns.Style.colors.pipEmpty[1], pips[3]._color[1])
+        assert.are.equal(2, litCount(ns))
+        assert.are.equal(ns.Style.colors.accent[2], ns.ComboBar.pips[2]._color[2])
+    end)
+
+    it("displays secret combo point values without comparing them", function()
+        local ns, state = login()
+        local secret = Mock.Secret(4)
+        _G.issecretvalue = Mock.IsSecret
+        _G.GetComboPoints = function() return 0 end
+        _G.UnitPower = function(_, t)
+            if t == 4 then return secret end
+            return state.energy
+        end
+        state.target = true
+        Mock.Fire("PLAYER_TARGET_CHANGED")
+        Mock.Fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+        Mock.Tick(0.2)
+        for _, pip in ipairs(ns.ComboBar.pips) do
+            assert.are.equal(secret, pipValue(pip))
+        end
+        -- No ramp for a secret value: accent colour.
+        assert.are.equal(ns.Style.colors.accent[2], ns.ComboBar.pips[1]._color[2])
+        assert.are.equal(0, #ns.errors)
+        -- A plain source with points wins over a secret one.
+        _G.GetComboPoints = function() return 2 end
+        assert.are.equal(2, ns.API.GetTargetComboPoints())
+        -- Energy keeps updating while combo points are secret.
+        state.energy = 40
+        Mock.Tick(0.2)
+        assert.are.equal(40, ns.energy)
+        _G.SlashCmdList.ROGUENATOR("debug")
+    end)
+
+    it("keeps other listeners running when one fails", function()
+        local ns = login()
+        local ran = false
+        ns:On("COMBO", function() error("boom") end)
+        ns:On("COMBO", function() ran = true end)
+        ns:Fire("COMBO")
+        assert.is_true(ran)
+        assert.are.equal(1, #ns.errors)
+        ns:Fire("COMBO") -- reported once only
+        assert.are.equal(1, #ns.errors)
+    end)
+
+    it("prints combo diagnostics with /rgn debug", function()
+        local ns, state = login()
+        state.target, state.combo = true, 3
+        Mock.Fire("UNIT_POWER_UPDATE", "player", "COMBO_POINTS")
+        local before = #Mock.messages
+        _G.SlashCmdList.ROGUENATOR("debug")
+        local text = table.concat(Mock.messages, "\n", before + 1)
+        assert.is_true(text:find("GetComboPoints=3", 1, true) ~= nil)
+        assert.is_true(text:find("UNIT_POWER_UPDATE=1", 1, true) ~= nil)
+        assert.is_true(ns.enabled)
+    end)
+
+    it("applies the frame strata setting", function()
+        local ns = login()
+        local strata
+        _G.RoguenatorFrame.SetFrameStrata = function(_, s) strata = s end
+        ns.db.strata = "HIGH"
+        ns:Fire("SETTINGS")
+        assert.are.equal("HIGH", strata)
+        ns.db.strata = "NONSENSE"
+        ns:Fire("SETTINGS")
+        assert.are.equal("MEDIUM", strata)
     end)
 
     it("falls back to UnitPower when GetComboPoints reports 0", function()

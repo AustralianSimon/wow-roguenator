@@ -14,9 +14,9 @@ files["Roguenator"] = {
     },
     read_globals = {
         "C_AddOns", "C_Spell", "C_Timer", "ColorPickerFrame", "CreateFrame",
-        "DEFAULT_CHAT_FRAME", "Enum", "GetAddOnMetadata", "GetComboPoints",
+        "DEFAULT_CHAT_FRAME", "Enum", "GetAddOnMetadata", "GetBuildInfo", "GetComboPoints",
         "GetSpellPowerCost", "GetTime", "HideUIPanel", "IsStealthed", "Settings",
-        "SettingsPanel", "ShowUIPanel",
+        "SettingsPanel", "ShowUIPanel", "geterrorhandler", "issecretvalue",
         "UIParent", "UISpecialFrames", "UnitAffectingCombat", "UnitCanAttack",
         "UnitClass", "UnitExists", "UnitIsDeadOrGhost", "UnitPower",
         "UnitPowerMax", "tinsert", "wipe",
