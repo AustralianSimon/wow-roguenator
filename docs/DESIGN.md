@@ -262,6 +262,30 @@ with the last ones shown and updates only on a change. Combo points are
 the larger of `GetComboPoints("player", "target")` and
 `UnitPower("player", ComboPoints)`.
 
+**Build note (task #15):** combo pips still didn't light on WoW Forever.
+Its client (build 71139) is a modern engine, and Midnight-era clients
+can return *secret* values: numbers addons may pass to widgets but not
+compare or do maths with. Comparing one throws an error, so the old pip
+code (`i <= points`) failed as soon as there were points to show, while
+the energy bar kept working. Changes:
+
+- Each pip is a `StatusBar` with range `(i-1, i)`, and every pip gets the
+  raw point count with `SetValue`. The client decides what's filled; Lua
+  never compares the value. The colour ramp only applies to plain
+  numbers (secret values get the accent colour).
+- `API.IsSecret` (via `issecretvalue`, if it exists) is checked before
+  any comparison or truth test on API results. A plain source that
+  reports points wins over a secret one. Change detection always
+  redraws for secret values.
+- Each listener runs in `pcall`, and energy and combo points are polled
+  separately. One failure no longer stops the other elements. Errors are
+  printed once and passed to the error handler (BugSack etc.).
+- `/rgn debug` prints the client build, both combo sources, the bar's
+  shown/visible/alpha/strata/position, power event counts and errors.
+- A *Frame strata* setting (default Medium) lets the bars sit above
+  other UI addons such as EllesmereUI. Roguenator doesn't rely on any
+  other addon and uses only its own uniquely named frames.
+
 ### 4.2 Visual style: Ellesmere's UI
 
 The look follows **Ellesmere's UI**: clean, flat and modern. We copy the

@@ -103,8 +103,16 @@ function methods:GetStringWidth() return #tostring(self._text) * 6 end
 function methods:SetChecked(v) self._checked = v end
 function methods:GetChecked() return self._checked end
 function methods:SetMinMaxValues(lo, hi) self._min, self._max = lo, hi end
+-- Stand-in for a Midnight-era "secret" number: comparing it with a number
+-- or doing maths with it raises an error, like the real thing.
+local secretMT = { __tostring = function() return "<secret>" end }
+function Mock.Secret(v) return setmetatable({ _secret = v }, secretMT) end
+function Mock.IsSecret(v) return getmetatable(v) == secretMT end
+
 function methods:SetValue(v)
-    if self._min then v = math.max(self._min, math.min(self._max, v)) end
+    if self._min and not Mock.IsSecret(v) then
+        v = math.max(self._min, math.min(self._max, v))
+    end
     self._value = v
     local s = self._scripts.OnValueChanged
     if s then s(self, v, false) end
@@ -112,6 +120,8 @@ end
 function methods:GetValue() return self._value end
 function methods:SetVertexColor(r, g, b, a) self._color = { r, g, b, a } end
 function methods:SetTextColor(r, g, b, a) self._color = { r, g, b, a } end
+function methods:SetStatusBarColor(r, g, b, a) self._color = { r, g, b, a } end
+function methods:GetMinMaxValues() return self._min, self._max end
 
 local function textureGetter(kind)
     methods["Set" .. kind .. "Texture"] = function(self)
@@ -161,7 +171,7 @@ function Mock.Install(opts)
     }
     Mock.state = state
 
-    _G.unpack = _G.unpack or table.unpack
+    _G.unpack = _G.unpack or table.unpack -- luacheck: ignore 143
     _G.UIParent = new("Frame")
     _G.CreateFrame = function(objType, name, parent)
         local f = new(objType, parent)
@@ -176,6 +186,7 @@ function Mock.Install(opts)
         if t == 4 then return state.combo end
         return 0
     end
+    _G.issecretvalue = nil
     _G.UnitPowerMax = function() return state.maxEnergy end
     _G.UnitClass = function() return "X", state.class end
     _G.UnitExists = function(u) return u == "target" and state.target or u == "player" end

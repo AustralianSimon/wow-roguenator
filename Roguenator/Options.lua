@@ -408,6 +408,12 @@ local function BuildGeneral(page)
         function(v) ns:SetLocked(v) end))
     page:Add(W.Slider(page, "Scale", 0.5, 2.0, 0.05, Getter("scale"), Setter("scale")), 44)
     page:Add(W.Slider(page, "Opacity", 0.1, 1.0, 0.05, Getter("alpha"), Setter("alpha")), 44)
+    page:Add(W.Dropdown(page, "Frame strata", 140, {
+        { value = "LOW", text = "Low" },
+        { value = "MEDIUM", text = "Medium (default)" },
+        { value = "HIGH", text = "High (above other UIs)" },
+        { value = "DIALOG", text = "Dialog" },
+    }, Getter("strata"), Setter("strata")))
     page:Add(W.Check(page, "Fade out of combat with no target", Getter("fadeOOC"), Setter("fadeOOC")))
     page:Add(W.Slider(page, "Faded opacity", 0, 1.0, 0.05, Getter("fadeAlpha"), Setter("fadeAlpha")), 44)
     page:Add(W.Button(page, "Reset positions", 140, function() ns:ResetPositions() end), 34)
