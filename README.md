@@ -105,12 +105,6 @@ too, delete `Roguenator.lua` from
   on the character select screen, and look for a Lua error (enable them
   with `/console scriptErrors 1`).
 - **Frames are off screen:** type `/rgn reset`.
-- **Combo points don't light up:** type `/rgn debug` with a target that
-  has points and include the output in your bug report. It shows what
-  the game reports, whether the bar is shown, and any errors.
-- **Hidden behind another UI addon (EllesmereUI, ElvUI...):** set
-  *Frame strata* to *High* on the General tab, or move the frames with
-  `/rgn unlock`.
 
 ## Use
 
@@ -120,7 +114,6 @@ too, delete `Roguenator.lua` from
   you tick the abilities to mark on the energy bar.
 - `/rgn unlock`: drag the frames around. `/rgn lock` when you're done.
 - `/rgn reset`: put the frames back in their default positions.
-- `/rgn debug`: print combo point diagnostics for bug reports.
 
 Settings are saved per character.
 
