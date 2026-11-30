@@ -31,59 +31,19 @@ function API.GetMaxEnergy()
     return m
 end
 
--- Midnight-era clients can hand addons "secret" values: numbers we may
--- pass to widgets (StatusBar:SetValue, FontString:SetText) but not
--- compare or do maths with; trying throws an error. issecretvalue only
--- exists on those clients, so look it up on every call.
-function API.IsSecret(v)
-    local check = issecretvalue
-    if not check then return false end
-    local ok, secret = pcall(check, v)
-    return ok and secret == true
-end
-
--- A boolean that may be secret: treat a secret as "yes" (show, not hide).
-function API.Truthy(v)
-    if API.IsSecret(v) then return true end
-    return v and true or false
-end
-
--- Call fn(...) and return its number result (plain or secret), or nil.
-local function ReadNumber(fn, ...)
-    if type(fn) ~= "function" then return nil end
-    local ok, v = pcall(fn, ...)
-    if not ok then return nil end
-    if API.IsSecret(v) or type(v) == "number" then return v end
-    return nil
-end
-
--- Both combo point sources, raw: GetComboPoints("player", "target") and
--- UnitPower("player", ComboPoints). For /rgn debug.
-function API.ReadComboSources()
-    return ReadNumber(GetComboPoints, "player", "target"),
-        ReadNumber(UnitPower, "player", API.COMBO_POINTS)
-end
-
--- Combo points on the current target. Both APIs are asked: on some builds
--- one of them always returns 0 (task #14). With plain numbers the larger
--- wins (neither can report more points than you have). If a source is
--- secret (task #15) we can't compare it, so it is returned untouched for
--- the pips to display, unless a plain source already reported points.
+-- Combo points on the current target. Both APIs are asked and the larger
+-- answer wins: on some builds one of them always returns 0 (task #14:
+-- pips never lit), and neither can report more points than you have.
 function API.GetTargetComboPoints()
-    if not API.Truthy(UnitExists("target")) then return 0 end
-    local fromGet, fromPower = API.ReadComboSources()
-    -- IsSecret goes first everywhere: even `v or 0` may be off limits.
-    local best, secret, haveSecret = 0, nil, false
-    for i = 1, 2 do
-        local v = select(i, fromGet, fromPower)
-        if API.IsSecret(v) then
-            if not haveSecret then secret, haveSecret = v, true end
-        elseif type(v) == "number" and v > best then
-            best = v
-        end
+    if not UnitExists("target") then return 0 end
+    local points = 0
+    if GetComboPoints then
+        local ok, v = pcall(GetComboPoints, "player", "target")
+        if ok and type(v) == "number" then points = v end
     end
-    if best > 0 or not haveSecret then return best end
-    return secret
+    local ok, v = pcall(UnitPower, "player", API.COMBO_POINTS)
+    if ok and type(v) == "number" and v > points then points = v end
+    return points
 end
 
 local GetPowerCostRaw = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
@@ -95,14 +55,8 @@ function API.GetEnergyCost(spellID)
 end
 
 function API.HasHostileTarget()
-    local ok, hostile = pcall(function()
-        if not API.Truthy(UnitExists("target")) then return false end
-        if not API.Truthy(UnitCanAttack("player", "target")) then return false end
-        local dead = UnitIsDeadOrGhost("target")
-        if API.IsSecret(dead) then return true end
-        return not dead
-    end)
-    return ok and hostile == true
+    return UnitExists("target") and UnitCanAttack("player", "target")
+        and not UnitIsDeadOrGhost("target")
 end
 
 function API.InCombat()
@@ -119,7 +73,6 @@ end
 
 ns.defaults = {
     locked = true,
-    strata = "MEDIUM",    -- frame strata of every Roguenator element
     scale = 1.0,
     alpha = 1.0,
     fadeOOC = false,      -- fade when out of combat with no target
@@ -208,29 +161,10 @@ function ns:On(message, fn)
     table.insert(listeners[message], fn)
 end
 
--- Errors raised by a listener are reported once and don't stop the other
--- listeners: before task #15, one error in the combo bar meant the
--- elements after it never updated either.
-ns.errors = {}
-
-function ns:ReportError(err)
-    err = tostring(err)
-    if ns.errors[err] then return end
-    ns.errors[err] = true
-    table.insert(ns.errors, err)
-    ns:Print("error (please report it, /rgn debug shows details): " .. err)
-    if type(geterrorhandler) == "function" then
-        pcall(geterrorhandler(), err)
-    end
-end
-
 function ns:Fire(message, ...)
     local list = listeners[message]
     if not list then return end
-    for i = 1, #list do
-        local ok, err = pcall(list[i], ...)
-        if not ok then ns:ReportError(err) end
-    end
+    for i = 1, #list do list[i](...) end
 end
 
 -- Messages:
@@ -308,36 +242,19 @@ end
 local POLL_INTERVAL = 0.1
 local lastCombo
 
--- Remember the last plain value shown. A secret value can't be compared,
--- so then we always redraw: five SetValue calls, ten times a second.
-local function RememberCombo(points)
-    if API.IsSecret(points) then lastCombo = nil else lastCombo = points end
-end
-
 local function CheckCombo()
     local points = API.GetTargetComboPoints()
-    if API.IsSecret(points) or points ~= lastCombo then
-        RememberCombo(points)
+    if points ~= lastCombo then
+        lastCombo = points
         ns:Fire("COMBO")
     end
 end
 
-local function CheckEnergy()
+local function Poll()
     if API.GetEnergy() ~= ns.energy or API.GetMaxEnergy() ~= ns.maxEnergy then
         SampleEnergy()
     end
-end
-
--- Energy and combo points are checked separately, so a failure in one
--- never stops the other.
-local function Guard(fn)
-    local ok, err = pcall(fn)
-    if not ok then ns:ReportError(err) end
-end
-
-local function Poll()
-    Guard(CheckEnergy)
-    Guard(CheckCombo)
+    CheckCombo()
 end
 ns.Poll = Poll
 
@@ -357,21 +274,6 @@ end
 local root
 
 function ns:GetRoot() return root end
-
--- Valid values for the strata setting. Other UI addons (EllesmereUI,
--- ElvUI...) put their own frames where ours default to; a higher strata
--- keeps our bars on top of them.
-ns.STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH", "DIALOG" }
-
-function ns:ApplyStrata()
-    local strata = ns.db.strata
-    local valid = false
-    for _, s in ipairs(ns.STRATA) do
-        if s == strata then valid = true end
-    end
-    if not valid then strata = ns.defaults.strata end
-    root:SetFrameStrata(strata)
-end
 
 function ns:UpdateRootAlpha()
     local db = ns.db
@@ -451,7 +353,6 @@ function ns:ResetPositions()
 end
 
 function ns:ApplySettings()
-    ns:ApplyStrata()
     root:SetScale(ns.db.scale)
     ns:ApplyTickSettings()
     ns:UpdateRootAlpha()
@@ -464,17 +365,12 @@ end
 
 local function Enable()
     ns.enabled = true
-    ns.eventCounts = {}
     ns.tracker = ns.TickTracker.new()
     ns.Abilities.SetCostSource(API.GetEnergyCost)
 
     root = CreateFrame("Frame", "RoguenatorFrame", UIParent)
     root:SetSize(1, 1)
     root:SetPoint("CENTER", UIParent, "CENTER", 0, -160)
-    -- An explicit strata and a raised level, so other addons' frames at
-    -- the default level don't cover ours.
-    ns:ApplyStrata()
-    root:SetFrameLevel(10)
 
     for _, m in ipairs(ns.modules) do
         if m.Enable then m:Enable() end
@@ -488,26 +384,21 @@ local function Enable()
     -- builds. Unknown events (old UNIT_ENERGY etc.) are skipped by
     -- RegisterEvent. The poll below catches anything the events miss.
     local function combo()
-        Guard(function()
-            RememberCombo(API.GetTargetComboPoints())
-            ns:Fire("COMBO")
-        end)
+        lastCombo = API.GetTargetComboPoints()
+        ns:Fire("COMBO")
     end
-    local function power(event, unit)
+    local function power(_, unit)
         if unit ~= nil and unit ~= "player" then return end
-        ns.eventCounts[event] = (ns.eventCounts[event] or 0) + 1
-        Guard(CheckEnergy)
+        if API.GetEnergy() ~= ns.energy or API.GetMaxEnergy() ~= ns.maxEnergy then
+            SampleEnergy()
+        end
         combo()
     end
     for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE",
         "UNIT_MAXPOWER", "UNIT_ENERGY", "UNIT_MAXENERGY", "UNIT_COMBO_POINTS" }) do
         ns:RegisterEvent(event, power, "player")
     end
-    -- May not exist on this build.
-    ns:RegisterEvent("PLAYER_COMBO_POINTS", function(event)
-        ns.eventCounts[event] = (ns.eventCounts[event] or 0) + 1
-        combo()
-    end)
+    ns:RegisterEvent("PLAYER_COMBO_POINTS", combo) -- may not exist on this build
     ns:RegisterEvent("PLAYER_ENTERING_WORLD", function()
         ResyncEnergy()
         combo()
