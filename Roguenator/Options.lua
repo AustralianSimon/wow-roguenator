@@ -196,11 +196,11 @@ function W.Number(parent, width, get, set, isOverridden)
 end
 
 -- Text input for short labels.
-function W.Text(parent, width, get, set)
+function W.Text(parent, width, get, set, maxLetters)
     local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     e:SetSize(width or 60, 20)
     e:SetAutoFocus(false)
-    e:SetMaxLetters(6)
+    e:SetMaxLetters(maxLetters or 6)
     StripTextures(e)
     Box(e)
     e:SetFont(Style.FONT, Style.sizes.fontNormal, Style.FONT_FLAGS)
@@ -548,12 +548,65 @@ local function BuildCountdown(page)
     page:Add(W.Color(page, "READY colour", "ready"))
 end
 
+local function BuildAttach(page)
+    page:Header("EllesmereUI resource bar")
+    page:Add(W.Check(page, "Show ability markers on the EllesmereUI bar",
+        Getter("attach", "enabled"), Setter("attach", "enabled")))
+    page:Add(W.Check(page, "Show the tick spark on it too",
+        Getter("attach", "showSpark"), Setter("attach", "showSpark")))
+
+    -- Current state, refreshed while the page is open (the bar can turn
+    -- up a few seconds after login).
+    local status = CreateFrame("Frame", nil, page)
+    status:SetSize(CANVAS_WIDTH - 2 * LEFT, 18)
+    local statusText = W.Label(status, "", Style.sizes.fontNormal, C.textDim)
+    statusText:SetPoint("LEFT")
+    status.Refresh = function()
+        statusText:SetText("Status: " .. ns.AttachBar:Status())
+    end
+    local since = 0
+    status:SetScript("OnUpdate", function(self, elapsed)
+        since = since + elapsed
+        if since >= 1 then since = 0; self.Refresh() end
+    end)
+    page:Add(status, 26)
+
+    local holder = CreateFrame("Frame", nil, page)
+    holder:SetSize(CANVAS_WIDTH - 2 * LEFT, 22)
+    local lbl = W.Label(holder, "Bar frame (blank = auto-detect)")
+    lbl:SetPoint("LEFT")
+    local input = W.Text(holder, 260,
+        function() return ns.db.attach.frame end,
+        function(v) ns.db.attach.frame = v or "" end, 200)
+    input:SetPoint("LEFT", holder, "LEFT", 200, 0)
+    holder.Refresh = function() input:Refresh() end
+    page:Add(holder)
+
+    page:Add(W.Button(page, "Auto-detect", 140, function()
+        ns.AttachBar:Use("")
+        page:Refresh()
+    end), 34)
+
+    page.y = page.y - 6
+    for _, line in ipairs({
+        "Markers use the abilities, costs and labels from the Ability markers tab.",
+        "If the bar isn't found, hover the mouse over the EllesmereUI energy bar",
+        "and type  /rgn attach  in chat. The bar is remembered per character.",
+        "You can turn off Roguenator's own energy bar on the Energy bar tab.",
+    }) do
+        local fs = W.Label(page, line, Style.sizes.fontNormal, C.textDim)
+        fs:SetPoint("TOPLEFT", page, "TOPLEFT", LEFT, page.y)
+        page.y = page.y - 18
+    end
+end
+
 local TABS = {
     { text = "General",          build = BuildGeneral },
     { text = "Combo points",     build = BuildCombo },
     { text = "Energy bar",       build = BuildEnergy },
     { text = "Ability markers",  build = BuildMarkers },
     { text = "Countdown",        build = BuildCountdown },
+    { text = "EllesmereUI",      build = BuildAttach },
 }
 
 ------------------------------------------------------------------------
@@ -713,5 +766,6 @@ function Options:Open(tab)
 end
 
 Options.TAB_MARKERS = 4
+Options.TAB_ATTACH = 6
 
 ns.Options = Options

@@ -42,7 +42,22 @@ function methods:GetHeight() return self._h end
 function methods:GetSize() return self._w, self._h end
 function methods:GetCenter() return 100, 100 end
 function methods:GetParent() return self._parent end
-function methods:SetParent(p) self._parent = p end
+function methods:SetParent(p)
+    local old = self._parent
+    if old and old._children then
+        for i, c in ipairs(old._children) do
+            if c == self then table.remove(old._children, i) break end
+        end
+    end
+    self._parent = p
+    if p and self._isFrame then
+        p._children = p._children or {}
+        table.insert(p._children, self)
+    end
+end
+function methods:GetName() return self._name end
+function methods:GetChildren() return unpack(self._children or {}) end
+function methods:IsMouseOver() return self._mouseOver and true or false end
 function methods:GetFrameLevel() return 1 end
 function methods:SetAlpha(a) self._alpha = a end
 function methods:GetAlpha() return self._alpha end
@@ -163,10 +178,23 @@ function Mock.Install(opts)
 
     _G.unpack = _G.unpack or table.unpack -- luacheck: ignore 143
     _G.UIParent = new("Frame")
+    _G.UIParent._isFrame, _G.UIParent._name = true, "UIParent"
+    _G.WorldFrame = nil
+    -- Walks frames in creation order, like the client.
+    _G.EnumerateFrames = function(prev)
+        if prev == nil then return Mock.frames[1] end
+        return Mock.frames[prev._index + 1]
+    end
     _G.CreateFrame = function(objType, name, parent)
         local f = new(objType, parent)
+        f._isFrame = true
+        if parent then
+            parent._children = parent._children or {}
+            table.insert(parent._children, f)
+        end
         table.insert(Mock.frames, f)
-        if name then _G[name] = f; table.insert(Mock.names, name) end
+        f._index = #Mock.frames
+        if name then f._name = name; _G[name] = f; table.insert(Mock.names, name) end
         return f
     end
     _G.GetTime = function() return state.time end

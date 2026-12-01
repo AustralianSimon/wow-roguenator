@@ -63,6 +63,7 @@ local specs = {
     "tests/countdown_spec.lua",
     "tests/abilities_spec.lua",
     "tests/addon_smoke_spec.lua",
+    "tests/attach_bar_spec.lua",
 }
 for _, path in ipairs(specs) do dofile(path) end
 

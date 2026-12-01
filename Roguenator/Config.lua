@@ -6,6 +6,9 @@ local function Help()
     ns:Print("commands:")
     ns:Print("  /rgn config  - open settings")
     ns:Print("  /rgn markers  - choose the abilities marked on the energy bar")
+    ns:Print("  /rgn attach  - put the markers on the bar under the mouse (EllesmereUI)")
+    ns:Print("  /rgn attach auto | <FrameName>  - auto-detect, or name the bar")
+    ns:Print("  /rgn detach  - stop drawing markers on that bar")
     ns:Print("  /rgn lock | unlock  - lock or move the frames")
     ns:Print("  /rgn reset  - reset frame positions")
 end
@@ -22,6 +25,20 @@ SlashCmdList.ROGUENATOR = function(msg)
         ns.Options:Open()
     elseif cmd == "markers" then
         ns.Options:Open(ns.Options.TAB_MARKERS)
+    elseif cmd == "attach" then
+        -- Frame names are case-sensitive: take the argument as typed.
+        local arg = string.match(msg or "", "^%s*%S+%s+(%S+)") or ""
+        if arg == "" then
+            ns.AttachBar:PickUnderMouse()
+        elseif string.lower(arg) == "auto" then
+            ns.AttachBar:Use("")
+        elseif string.lower(arg) == "status" then
+            ns:Print(ns.AttachBar:Status())
+        else
+            ns.AttachBar:Use(arg)
+        end
+    elseif cmd == "detach" then
+        ns.AttachBar:Disable()
     elseif cmd == "lock" then
         ns:SetLocked(true)
         ns:Print("frames locked.")
