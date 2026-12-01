@@ -162,6 +162,13 @@ No tooltip scanning.
   the **next tick** will get you there (idea B from the first draft).
 - You choose the abilities in the settings menu (§4.1). We ship a cost
   table for every rogue ability, and you can override any cost.
+- Build note (task #17): the markers (and optionally the tick spark) can
+  also be drawn on the **EllesmereUI resource bar** (`AttachBar.lua`,
+  marker drawing shared through `Markers.lua`). EllesmereUI is an
+  optional dependency. We don't rely on its internals: the bar is
+  auto-detected by global frame name, or picked with `/rgn attach` while
+  the mouse is over it and saved as a frame path
+  (`GlobalName.childIndex...`).
 
 ## 3. Other ideas (for discussion)
 

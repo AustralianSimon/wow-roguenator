@@ -3,15 +3,18 @@
 ## Notes: Combo points, energy tick timer, Sap countdown and an energy bar with ability markers for Rogues.
 ## Author: Roguenator contributors
 ## Version: 0.1.0
+## OptionalDeps: EllesmereUI
 ## SavedVariablesPerCharacter: RoguenatorDB
 
 Style.lua
 TickTracker.lua
 Countdown.lua
 Abilities.lua
+Markers.lua
 Core.lua
 ComboBar.lua
 EnergyBar.lua
+AttachBar.lua
 CountdownFrame.lua
 Options.lua
 Config.lua

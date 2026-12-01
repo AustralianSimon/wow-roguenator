@@ -58,18 +58,6 @@ function EnergyBar:Enable()
     self:Layout()
 end
 
-function EnergyBar:GetMarker(i)
-    local m = self.markers[i]
-    if not m then
-        m = {}
-        m.line = Style.FlatTexture(self.overlay, "OVERLAY", Style.colors.markerIdle, 1)
-        m.line:SetWidth(1)
-        m.label = Style.FontString(self.overlay, Style.sizes.fontSmall - 1, Style.colors.markerIdle)
-        self.markers[i] = m
-    end
-    return m
-end
-
 function EnergyBar:Layout()
     local db = ns.db.energy
     local f = self.frame
@@ -83,25 +71,8 @@ function EnergyBar:Layout()
     self.spark:SetHeight(db.height - 2)
 
     -- Build the marker list from settings, in ability list order.
-    local mdb = ns.db.markers
-    self.active = {}
-    if mdb.enabled then
-        for _, a in ipairs(ns.Abilities.list) do
-            if mdb.abilities[a.key] then
-                local cost = ns.Abilities.GetCost(a.key, ns.db.costOverrides)
-                if cost and cost > 0 then
-                    table.insert(self.active, {
-                        cost = cost,
-                        label = mdb.labels[a.key] or a.label,
-                    })
-                end
-            end
-        end
-    end
-    for i = #self.active + 1, #self.markers do
-        self.markers[i].line:Hide()
-        self.markers[i].label:Hide()
-    end
+    self.active = ns.Markers.BuildActive()
+    ns.Markers.HideFrom(self, #self.active + 1)
 
     ns:PlaceElement(f, "energy")
     self:Update()
@@ -114,40 +85,8 @@ function EnergyBar:Update()
     self.bar:SetValue(energy)
     self.text:SetText(string.format("%d / %d", energy, maxEnergy))
 
-    local width = self.bar:GetWidth()
-    local height = self.bar:GetHeight()
-    self.laidOutWidth = width
-    local perTick = ns.tracker:TickAmount()
-    local showLabels = ns.db.markers.showLabels
-    for i, info in ipairs(self.active or {}) do
-        local m = self:GetMarker(i)
-        if info.cost < maxEnergy then
-            local x = math.floor(info.cost / maxEnergy * width + 0.5)
-            m.line:ClearAllPoints()
-            m.line:SetPoint("TOPLEFT", self.bar, "TOPLEFT", x, 0)
-            m.line:SetHeight(height)
-            m.line:Show()
-            m.label:ClearAllPoints()
-            m.label:SetPoint("BOTTOM", self.bar, "TOPLEFT", x, 2)
-            m.label:SetText(info.label)
-            m.label:SetShown(showLabels)
-
-            local ready = energy >= info.cost
-            local c = ready and Style.colors.markerReady or Style.colors.markerIdle
-            m.line:SetVertexColor(Style.ColorOf(c))
-            m.label:SetTextColor(Style.ColorOf(c))
-            info.pulse = ns.db.markers.pulse
-                and ns.Countdown.NextTickAffords(info.cost, energy, perTick)
-            if not info.pulse then
-                m.line:SetAlpha(1)
-                m.label:SetAlpha(1)
-            end
-        else
-            m.line:Hide()
-            m.label:Hide()
-            info.pulse = false
-        end
-    end
+    self.laidOutWidth = self.bar:GetWidth()
+    ns.Markers.Place(self, self.bar, energy, maxEnergy)
 end
 
 function EnergyBar:OnUpdate(elapsed)
@@ -171,14 +110,7 @@ function EnergyBar:OnUpdate(elapsed)
         self.spark:Hide()
     end
 
-    local pulseAlpha = 0.55 + 0.45 * math.sin(now * PULSE_SPEED * 2 * math.pi)
-    for i, info in ipairs(self.active or {}) do
-        if info.pulse then
-            local m = self.markers[i]
-            m.line:SetAlpha(pulseAlpha)
-            m.label:SetAlpha(pulseAlpha)
-        end
-    end
+    ns.Markers.Pulse(self, 0.55 + 0.45 * math.sin(now * PULSE_SPEED * 2 * math.pi))
 end
 
 ns:RegisterModule("EnergyBar", EnergyBar)

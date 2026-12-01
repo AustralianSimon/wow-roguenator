@@ -102,6 +102,11 @@ ns.defaults = {
         abilities = { SinisterStrike = true, Eviscerate = true },
         labels = {},      -- [abilityKey] = custom label
     },
+    attach = {            -- markers on another addon's bar (EllesmereUI)
+        enabled = true,
+        frame = "",       -- frame path; "" = auto-detect
+        showSpark = false,
+    },
     countdown = {
         enabled = true,
         ability = "Sap",

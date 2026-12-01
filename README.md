@@ -10,6 +10,8 @@ It shows:
 - An **energy bar** with a **tick timer** (a spark or strip that sweeps over 2 s).
 - **Ability markers** on the energy bar at the cost of the abilities you
   choose. They pulse when the next tick will be enough.
+- The same markers on the **EllesmereUI resource bar**, if you use
+  EllesmereUI (optional; see below).
 - A **Sap countdown**: seconds until you have enough energy for Sap (or
   any ability you pick), then `READY`.
 
@@ -116,6 +118,29 @@ too, delete `Roguenator.lua` from
 - `/rgn reset`: put the frames back in their default positions.
 
 Settings are saved per character.
+
+### Markers on the EllesmereUI resource bar
+
+If EllesmereUI is installed, Roguenator also draws the ability markers on
+top of its energy bar. It uses the same abilities, costs and labels as
+the **Ability markers** tab. Roguenator doesn't need EllesmereUI; without
+it this does nothing.
+
+The bar is found automatically: Roguenator looks for a frame whose name
+contains "Ellesmere" and "Power", "Resource" or "Energy". If that doesn't
+find the right bar:
+
+- `/rgn attach`: hover the mouse over the EllesmereUI energy bar, type
+  this in chat and press Enter. The bar under the mouse is used and saved.
+- `/rgn attach <FrameName>`: use a frame by its name (`/fstack` shows
+  frame names).
+- `/rgn attach auto`: go back to finding the bar automatically.
+- `/rgn attach status`: show which bar is in use.
+- `/rgn detach`: stop drawing markers on it.
+
+The **EllesmereUI** settings tab has the same options, plus a choice to
+show the tick spark on that bar. To use only the EllesmereUI bar, untick
+**Show energy bar** on the **Energy bar** tab.
 
 ## Develop
 
